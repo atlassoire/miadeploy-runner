@@ -1,0 +1,46 @@
+name: runner
+run-name: "${{ inputs.role || 'session' }} ${{ inputs.reason || 'cold-start' }} ${{ github.event_name }}"
+on:
+  workflow_dispatch:
+    inputs:
+      role:
+        required: false
+        type: string
+        default: session
+      reason:
+        required: false
+        type: string
+        default: cold-start
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: "miaweb-${{ inputs.role || 'session' }}"
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node runner/runner.mjs
+        env:
+          HUB_URL: ${{ secrets.HUB_URL }}
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          GW_URL: ${{ secrets.GW_URL }}
+          GW_TOKEN: ${{ secrets.GW_RUNNER_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          RUNNER_KIND: gha
+          RUNNER_ROLE: ${{ inputs.role || 'session' }}
+          RUNNER_REASON: ${{ inputs.reason || 'cold-start' }}
+          START_EPOCH: ${{ github.run_started_at }}
+      - name: replacement
+        if: ${{ !cancelled() && env.MIA_ABORT != '1' }}
+        env:
+          HUB_URL: ${{ secrets.HUB_URL }}
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: node runner/runner.mjs replacement
